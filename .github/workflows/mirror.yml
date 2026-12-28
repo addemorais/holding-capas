@@ -1,0 +1,51 @@
+name: Espelhar acervo Holding
+on:
+  push:
+    paths:
+      - 'manifest.json'
+      - '.github/workflows/mirror.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: mirror
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Baixar arquivos que faltam
+        run: |
+          python3 - << 'PY'
+          import json, os, urllib.request
+          man = json.load(open('manifest.json'))
+          baixados = pulados = 0
+          for e in man['arquivos']:
+              dest = e['path']
+              if os.path.exists(dest) and os.path.getsize(dest) > 0:
+                  pulados += 1
+                  continue
+              os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
+              urllib.request.urlretrieve(e['url'], dest + '.part')
+              os.rename(dest + '.part', dest)
+              baixados += 1
+          print(f'baixados={baixados} ja_existiam={pulados}')
+          PY
+      - name: Commitar acervo
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- '*.mp3' '*.jpg'
+          if git diff --cached --quiet; then echo "nada novo"; else git commit -m "Acervo Holding: espelho [skip ci]" && git push; fi
+      - uses: actions/configure-pages@v5
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: '.'
+      - id: deployment
+        uses: actions/deploy-pages@v4
